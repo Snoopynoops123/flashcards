@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Flashcards">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 <style>
 :root{--bg:#ffffff;--panel:#ffffff;--soft:#eef4f5;--ink:#122429;--mute:#566a70;--line:#d7e1e3;--brand:#0e5a6b;--acc:#ff6a3d;--ok:#1d8a59;--bad:#c8401a;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1719;--panel:#182427;--soft:#1f2e32;--ink:#e8eff1;--mute:#9db0b5;--line:#2b3c40;color-scheme:dark}}
@@ -117,6 +117,8 @@ textarea{min-height:110px;resize:vertical}
 .err{color:var(--bad);font-size:14px;margin-top:8px}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:20;max-width:90vw}
 #toast:empty{display:none}
+#offline{background:#3b2a00;color:#ffe08a;text-align:center;font-size:14px;padding:8px 16px}
+@media (prefers-color-scheme:light){#offline{background:#fff3cd;color:#5c4400}}
 </style>
 </head>
 <body>
@@ -125,6 +127,7 @@ textarea{min-height:110px;resize:vertical}
   <h1 id="title">Flashcards</h1>
   <span id="headAct"></span>
 </div></header>
+<div id="offline" role="status" hidden>You’re offline. Studying from your saved copy; progress will sync when you reconnect.</div>
 <main id="app"><p class="note">Loading…</p></main>
 <div id="toast" role="status"></div>
 
@@ -137,7 +140,9 @@ textarea{min-height:110px;resize:vertical}
 const $ = id => document.getElementById(id);
 const app = $('app');
 const BUCKET = 'card-images';
-const S = { user: null, decks: [], cards: [], loaded: false, loading: false, err: '', view: 'home', deckId: null, study: null, urls: {}, authMode: 'signin', recovering: false };
+const S = { user: null, decks: [], cards: [], loaded: false, loading: false, err: '', view: 'home', deckId: null, study: null, urls: {}, blob: {}, authMode: 'signin', recovering: false };
+const IMG_CACHE = 'fc-images';
+const imgKey = p => new Request('./__img/' + encodeURIComponent(p));
 let sb = null;
 
 /* ---------- helpers ---------- */
@@ -156,7 +161,15 @@ const DELIMS = [{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',disp
 function math(el) { if (window.renderMathInElement) { try { renderMathInElement(el, { delimiters: DELIMS, throwOnError: false }); } catch (e) {} } }
 function rich(text, cls) { const d = h('div', { class: 'rich ' + (cls || '') }); d.textContent = text || ''; math(d); return d; }
 const imgUrl = p => (S.urls[p] && S.urls[p].url) || '';
-function img(p, attrs) { const e = h('img', Object.assign({ alt: '' }, attrs)); const u = imgUrl(p); if (u) e.src = u; else { e.dataset.path = p; ensureUrls([p]).then(() => { const v = imgUrl(p); if (v) e.src = v; }); } return e; }
+const imgSrc = p => S.blob[p] || imgUrl(p);
+function img(p, attrs) {
+  const e = h('img', Object.assign({ alt: '' }, attrs));
+  const u = imgSrc(p);
+  if (u) e.src = u; else resolveImgs([p]).then(() => { const v = imgSrc(p); if (v) e.src = v; });
+  return e;
+}
+const online = () => navigator.onLine !== false;
+function needOnline() { if (online()) return true; toast('You’re offline. Making or changing cards needs a connection.'); return false; }
 function toast(msg) { const t = $('toast'); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = '', 3500); }
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || '';
@@ -230,10 +243,43 @@ async function uploadImage(file) {
   const ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[type] || 'jpg';
   const path = S.user.id + '/' + crypto.randomUUID() + '.' + ext;
   must(await sb.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: false }));
-  await ensureUrls([path]);
+  S.blob[path] = URL.createObjectURL(blob);
+  if (window.caches) caches.open(IMG_CACHE).then(c => c.put(imgKey(path), new Response(blob, { headers: { 'Content-Type': type } }))).catch(() => {});
   return path;
 }
-function dropImages(paths) { paths = paths.filter(Boolean); if (paths.length) sb.storage.from(BUCKET).remove(paths).catch(() => {}); }
+function dropImages(paths) {
+  paths = paths.filter(Boolean); if (!paths.length) return;
+  sb.storage.from(BUCKET).remove(paths).catch(() => {});
+  if (window.caches) caches.open(IMG_CACHE).then(c => paths.forEach(p => c.delete(imgKey(p)))).catch(() => {});
+}
+// Pictures are saved on the device so they show offline (and in downloads)
+const resolving = new Map();
+function resolveImgs(paths) {
+  const todo = [...new Set(paths.filter(p => p && !S.blob[p]))];
+  return Promise.all(todo.map(p => {
+    if (!resolving.has(p)) resolving.set(p, (async () => {
+      try {
+        const cache = window.caches ? await caches.open(IMG_CACHE) : null;
+        let r = cache ? await cache.match(imgKey(p)) : null;
+        if (!r && online()) {
+          await ensureUrls([p]);
+          const u = imgUrl(p);
+          if (u) { const f = await fetch(u); if (f.ok) { r = f; if (cache) await cache.put(imgKey(p), f.clone()); } }
+        }
+        if (r) S.blob[p] = URL.createObjectURL(await r.blob());
+      } catch (e) {} finally { resolving.delete(p); }
+    })());
+    return resolving.get(p);
+  }));
+}
+async function imageData(p) {
+  await resolveImgs([p]);
+  const src = S.blob[p]; if (!src) return null;
+  const blob = await (await fetch(src)).blob();
+  const bmp = await createImageBitmap(blob);
+  const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  const out = { data, w: bmp.width, h: bmp.height }; bmp.close && bmp.close(); return out;
+}
 
 /* ---------- data ---------- */
 async function fetchAll(table) {
@@ -244,17 +290,47 @@ async function fetchAll(table) {
     if (rows.length < 1000) return out;
   }
 }
+/* saved copy on this device + queue of progress changes made offline */
+const lsKey = k => 'fc-' + k + '-' + S.user.id;
+function saveLocal() { try { localStorage.setItem(lsKey('data'), JSON.stringify({ decks: S.decks, cards: S.cards })); } catch (e) {} }
+function readLocal() { try { return JSON.parse(localStorage.getItem(lsKey('data')) || 'null'); } catch (e) { return null; } }
+function readOutbox() { try { return JSON.parse(localStorage.getItem(lsKey('outbox')) || '{}'); } catch (e) { return {}; } }
+function writeOutbox(o) { try { localStorage.setItem(lsKey('outbox'), JSON.stringify(o)); } catch (e) {} }
+const isNetErr = e => !e || /fetch|network|load failed|timed? ?out/i.test(e.message || '');
+let flushing = null;
+function flush() {
+  if (!S.user || !online()) return Promise.resolve();
+  if (flushing) return flushing;
+  flushing = (async () => {
+    const o = readOutbox();
+    for (const id of Object.keys(o)) {
+      let r;
+      try { r = await sb.from('cards').update({ known: o[id] }).eq('id', id); } catch (e) { break; }
+      if (r.error && isNetErr(r.error)) break;
+      const cur = readOutbox(); if (cur[id] === o[id]) { delete cur[id]; writeOutbox(cur); }
+    }
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
 async function load() {
   if (!S.user || S.loading) return;
   S.loading = true;
   try {
+    if (!S.loaded) {
+      const local = readLocal();
+      if (local) { S.decks = local.decks || []; S.cards = local.cards || []; S.loaded = true; render(); }
+    }
+    if (!online()) { render(); return; }
+    await flush();
     const [d, c] = await Promise.all([fetchAll('decks'), fetchAll('cards')]);
-    await ensureUrls(c.flatMap(x => [x.front_img, x.back_img])).catch(() => {});
+    const o = readOutbox();
+    for (const x of c) if (x.id in o) x.known = o[x.id];
     S.decks = d; S.cards = c; S.loaded = true; S.err = '';
+    saveLocal();
+    await resolveImgs(c.flatMap(x => [x.front_img, x.back_img])).catch(() => {});
     if (S.view !== 'study') render();
   } catch (e) {
-    if (!S.loaded) S.err = 'Couldn’t load your flashcards. ' + (e.message || '') + ' Check config.js and that you ran setup.sql.';
-    render();
+    if (!S.loaded) { S.err = 'Couldn’t load your flashcards. ' + (e.message || '') + ' Check config.js and that you ran setup.sql.'; render(); }
   } finally { S.loading = false; }
 }
 async function touchDeck(id) {
@@ -262,6 +338,7 @@ async function touchDeck(id) {
   sb.from('decks').update({ updated_at: t }).eq('id', id).then(() => {});
 }
 async function newDeck() {
+  if (!needOnline()) return;
   const name = await askText('New deck', '', 'Create');
   if (!name) return;
   try {
@@ -270,11 +347,13 @@ async function newDeck() {
   } catch (e) { toast(errMsg(e)); }
 }
 async function renameDeck(d) {
+  if (!needOnline()) return;
   const name = await askText('Rename deck', d.name, 'Save');
   if (!name || name === d.name) return;
   try { must(await sb.from('decks').update({ name, updated_at: nowIso() }).eq('id', d.id)); d.name = name; render(); } catch (e) { toast(errMsg(e)); }
 }
 async function deleteDeck(d) {
+  if (!needOnline()) return;
   const cs = cardsOf(d.id);
   if (!await askYes('Delete “' + d.name + '”?', 'This deletes the deck and its ' + plural(cs.length, 'card') + ', including pictures. It can’t be undone.', 'Delete deck')) return;
   try {
@@ -285,6 +364,7 @@ async function deleteDeck(d) {
   } catch (e) { toast(errMsg(e)); }
 }
 async function deleteCard(c) {
+  if (!needOnline()) return;
   if (!await askYes('Delete this card?', 'It can’t be undone.', 'Delete card')) return;
   try {
     must(await sb.from('cards').delete().eq('id', c.id));
@@ -293,20 +373,22 @@ async function deleteCard(c) {
   } catch (e) { toast(errMsg(e)); }
 }
 async function resetProgress(d) {
+  if (!needOnline()) return;
   const ks = cardsOf(d.id).filter(c => c.known);
   if (!ks.length) return;
   if (!await askYes('Reset progress?', 'All ' + plural(ks.length, 'card') + ' marked “know it” go back to still learning.', 'Reset')) return;
   try { must(await sb.from('cards').update({ known: false }).eq('deck_id', d.id)); ks.forEach(c => c.known = false); render(); } catch (e) { toast(errMsg(e)); }
 }
-async function setKnown(id, k) {
+function setKnown(id, k) {
   const c = cardById(id); if (!c || !!c.known === k) return;
-  c.known = k;
-  const r = await sb.from('cards').update({ known: k }).eq('id', id);
-  if (r.error) { c.known = !k; toast(errMsg(r.error)); }
+  c.known = k; saveLocal();
+  const o = readOutbox(); o[id] = k; writeOutbox(o);
+  flush();
 }
 
 /* ---------- card editor ---------- */
 function openEditor(deckId, card) {
+  if (!needOnline()) return;
   const st = {
     front: { text: card ? card.front || '' : '', img: card ? card.front_img || null : null },
     back: { text: card ? card.back || '' : '', img: card ? card.back_img || null : null },
@@ -389,6 +471,84 @@ function openEditor(deckId, card) {
   setTimeout(() => { const t = $('ed-front'); if (t) t.focus(); }, 30);
 }
 
+/* ---------- PowerPoint download ---------- */
+const libs = {};
+function loadScript(src) {
+  return libs[src] || (libs[src] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous';
+    s.onload = res; s.onerror = () => { delete libs[src]; rej(new Error('Couldn’t load ' + src.split('/').pop())); };
+    document.head.append(s);
+  }));
+}
+const hasMath = t => /\$|\\\(|\\\[/.test(t || '');
+// Render text with LaTeX into a picture, so equations look the same as on the site
+async function mathImage(text, dark) {
+  const box = h('div', { style: 'position:fixed;left:-20000px;top:0;display:inline-block;max-width:1100px;padding:12px 16px;font:44px/1.35 Lexend,system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;color:#122429;background:' + (dark ? '#eef4f5' : '#ffffff') });
+  box.textContent = text; math(box); document.body.append(box);
+  try {
+    await document.fonts.ready;
+    const w = box.offsetWidth, hh = box.offsetHeight;
+    const data = await htmlToImage.toPng(box, { pixelRatio: 2, backgroundColor: dark ? '#eef4f5' : '#ffffff' });
+    return { data, w, h: hh };
+  } finally { box.remove(); }
+}
+const fitBox = (w, hh, bw, bh) => { const s = Math.min(bw / w, bh / hh); return { w: w * s, h: hh * s }; };
+async function exportDeck(d, btn) {
+  const cs = cardsOf(d.id);
+  if (!cs.length) return;
+  const label = btn.textContent; btn.disabled = true;
+  const step = t => { btn.textContent = t; };
+  try {
+    step('Preparing…');
+    await loadScript('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js');
+    if (cs.some(c => hasMath(c.front) || hasMath(c.back))) await loadScript('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js');
+    const pptx = new PptxGenJS();
+    pptx.layout = 'LAYOUT_WIDE'; // 13.33 × 7.5 in
+    pptx.title = d.name;
+    const W = 13.333, BRAND = '0E5A6B', ACC = 'FF6A3D', INK = '122429';
+    const t = pptx.addSlide(); t.background = { color: BRAND };
+    t.addText(d.name, { x: 0.8, y: 2.3, w: W - 1.6, h: 1.8, fontFace: 'Calibri', fontSize: 48, bold: true, color: 'FFFFFF', fit: 'shrink' });
+    t.addText(plural(cs.length, 'card') + ' · definition, then answer', { x: 0.8, y: 4.1, w: W - 1.6, h: 0.6, fontFace: 'Calibri', fontSize: 20, color: 'CFE3E8' });
+    t.addShape(pptx.ShapeType.rect, { x: 0.8, y: 4.9, w: 1.2, h: 0.12, fill: { color: ACC }, line: { color: ACC } });
+
+    const side = async (s, tag, text, p, answer, n) => {
+      s.background = { color: answer ? 'EEF4F5' : 'FFFFFF' };
+      s.addText(tag, { x: 0.6, y: 0.3, w: 4, h: 0.5, fontFace: 'Calibri', fontSize: 18, bold: true, color: answer ? ACC : BRAND });
+      s.addText(n + ' / ' + cs.length, { x: W - 2.6, y: 0.3, w: 2, h: 0.5, fontFace: 'Calibri', fontSize: 14, color: '566A70', align: 'right' });
+      const X = 0.8, Y = 1.0, BW = W - 1.6, BH = 6.0;
+      const pic = p ? await imageData(p).catch(() => null) : null;
+      const picH = pic && text ? BH * 0.58 : BH;
+      if (pic) { const f = fitBox(pic.w, pic.h, BW, picH); s.addImage({ data: pic.data, x: X + (BW - f.w) / 2, y: Y + (picH - f.h) / 2, w: f.w, h: f.h }); }
+      if (!text) return;
+      const ty = pic ? Y + picH + 0.15 : Y, th = pic ? BH - picH - 0.15 : BH;
+      if (hasMath(text) && window.htmlToImage) {
+        try {
+          const m = await mathImage(text, answer);
+          const nw = m.w / 96, nh = m.h / 96; // natural size in inches (44px text ≈ 33pt)
+          const k = Math.min(1, BW / nw, th / nh); // shrink to fit, never enlarge
+          const iw = nw * k, ih = nh * k;
+          s.addImage({ data: m.data, x: X + (BW - iw) / 2, y: ty + (th - ih) / 2, w: iw, h: ih });
+          return;
+        } catch (e) { /* fall back to plain text */ }
+      }
+      const L = text.length, size = pic ? (L < 80 ? 28 : L < 200 ? 20 : 14) : (L < 60 ? 40 : L < 150 ? 30 : L < 400 ? 22 : 16);
+      s.addText(text, { x: X, y: ty, w: BW, h: th, fontFace: 'Calibri', fontSize: size, color: INK, align: L > 200 ? 'left' : 'center', valign: 'middle', fit: 'shrink' });
+    };
+    for (let i = 0; i < cs.length; i++) {
+      step('Preparing… ' + (i + 1) + '/' + cs.length);
+      const c = cs[i];
+      await side(pptx.addSlide(), 'Definition', c.front, c.front_img, false, i + 1);
+      await side(pptx.addSlide(), 'Answer', c.back, c.back_img, true, i + 1);
+    }
+    step('Saving…');
+    const name = (d.name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'Flashcards') + '.pptx';
+    await pptx.writeFile({ fileName: name });
+    toast('Downloaded ' + name);
+  } catch (e) {
+    toast(!online() && /load/i.test(e.message || '') ? 'Connect once so the download tool can be saved for offline use.' : 'Couldn’t make the slides: ' + (e.message || 'unknown error'));
+  } finally { btn.textContent = label; btn.disabled = false; }
+}
+
 /* ---------- auth view ---------- */
 function viewAuth() {
   const mode = S.recovering ? 'reset' : S.authMode;
@@ -435,7 +595,17 @@ function setHeader() {
   act.replaceChildren();
   if (inApp && S.view === 'home') act.append(
     h('button', { class: 'acc', onclick: newDeck }, '+ New deck'),
-    h('button', { onclick: async () => { await sb.auth.signOut(); } }, 'Sign out'));
+    h('button', { onclick: signOut }, 'Sign out'));
+}
+async function signOut() {
+  if (Object.keys(readOutbox()).length && !online()) {
+    if (!await askYes('Sign out while offline?', 'Some progress hasn’t synced yet and will be lost if you sign out now.', 'Sign out anyway')) return;
+  }
+  await flush().catch(() => {});
+  try { localStorage.removeItem(lsKey('data')); localStorage.removeItem(lsKey('outbox')); } catch (e) {}
+  if (window.caches) caches.delete(IMG_CACHE).catch(() => {});
+  Object.values(S.blob).forEach(u => URL.revokeObjectURL(u)); S.blob = {};
+  await sb.auth.signOut();
 }
 $('back').addEventListener('click', () => {
   if (S.view === 'study') { S.view = 'deck'; S.study = null; } else { S.view = 'home'; S.deckId = null; }
@@ -472,7 +642,8 @@ function viewDeck() {
   const study = h('div', { class: 'row' },
     h('button', { class: 'pri', disabled: !cs.length, onclick: () => startFlip(d) }, 'Flip cards'),
     h('button', { class: 'acc', disabled: !cs.length, onclick: () => startLearn(d, false) }, left && k ? 'Learn (' + left + ' left)' : 'Know / still learning'),
-    h('button', { onclick: () => openEditor(d.id) }, '+ Add card'));
+    h('button', { onclick: () => openEditor(d.id) }, '+ Add card'),
+    h('button', { disabled: !cs.length, onclick: e => exportDeck(d, e.currentTarget) }, '⬇ Download slides'));
   const list = h('div', { class: 'list' });
   if (!cs.length) list.append(h('p', { class: 'note' }, 'No cards yet. Add your first card: a definition on one side, the answer on the other.'));
   cs.forEach(c => {
@@ -596,6 +767,8 @@ function viewStudy() {
 
 function render() {
   setHeader();
+  $('offline').hidden = online() || !S.user;
+  if (S.user && S.loaded) saveLocal();
   let v;
   if (S.err) v = [h('p', { class: 'note' }, S.err)];
   else if (!S.user || S.recovering) v = S.user === undefined ? [h('p', { class: 'note' }, 'Loading…')] : viewAuth();
@@ -614,9 +787,12 @@ document.addEventListener('keydown', e => {
 });
 // pick up changes made on your other device when you come back to this tab
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && S.user && !document.querySelector('.ov')) load();
+  if (document.visibilityState === 'visible' && S.user && !document.querySelector('.ov') && S.view !== 'study') load();
 });
 window.addEventListener('load', () => { if (S.user) render(); });
+window.addEventListener('online', () => { render(); if (S.user) load(); });
+window.addEventListener('offline', () => render());
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ---------- boot ---------- */
 (function boot() {
