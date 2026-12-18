@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flashcards</title>
+<meta name="theme-color" content="#0e5a6b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flashcards">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<style>
+:root{--bg:#ffffff;--panel:#ffffff;--soft:#eef4f5;--ink:#122429;--mute:#566a70;--line:#d7e1e3;--brand:#0e5a6b;--acc:#ff6a3d;--ok:#1d8a59;--bad:#c8401a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1719;--panel:#182427;--soft:#1f2e32;--ink:#e8eff1;--mute:#9db0b5;--line:#2b3c40;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:0 16px;font-weight:500}
+button:focus-visible,textarea:focus-visible,input:focus-visible,.tile:focus-visible,.card:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+button.ghost{background:transparent;border-color:transparent}
+button.link{background:none;border:0;padding:0 4px;color:var(--brand);text-decoration:underline;min-height:36px}
+button:disabled{opacity:.45;cursor:default}
+.rich{white-space:pre-wrap;overflow-wrap:anywhere}
+.rich .katex-display{margin:.4em 0;overflow-x:auto;overflow-y:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--brand);color:#fff;padding-top:env(safe-area-inset-top)}
+header .in{max-width:1000px;margin:auto;padding:14px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:24px;margin:0;line-height:1.05;flex:1;letter-spacing:-.01em;overflow-wrap:anywhere}
+header button{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
+header button.acc{background:var(--acc)}
+#headAct{display:flex;gap:8px}
+main{max-width:1000px;margin:auto;padding:20px 16px calc(60px + env(safe-area-inset-bottom))}
+
+.note{padding:14px 16px;border-radius:12px;background:var(--soft);color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px}
+.tile{display:flex;flex-direction:column;gap:10px;text-align:left;min-height:150px;padding:18px;border-radius:16px;border:1px solid var(--line);background:var(--panel);box-shadow:0 2px 0 var(--line)}
+.tile h3{margin:0;font-size:20px;line-height:1.15;overflow-wrap:anywhere}
+.tile .meta{color:var(--mute);font-size:14px;margin-top:auto}
+.tile.new{align-items:center;justify-content:center;border:2px dashed var(--line);box-shadow:none;color:var(--brand);font-weight:600;font-size:18px}
+.bar{height:8px;border-radius:8px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.deckhead{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.deckhead h2{margin:0;font-size:34px;line-height:1.05;overflow-wrap:anywhere}
+.deckhead p{margin:6px 0 0;color:var(--mute)}
+.list{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);align-items:start}
+.crow .side{display:flex;gap:10px;align-items:start}
+.crow .side .rich{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.crow .lab{font-size:12px;color:var(--mute);display:block}
+.crow img{width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:var(--soft)}
+.crow .acts{display:flex;gap:6px}
+.crow .acts button{padding:0 12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--line)}
+.dot.k{background:var(--ok)}
+@media(max-width:640px){.crow{grid-template-columns:minmax(0,1fr)}.crow .acts{justify-content:flex-end}.deckhead h2{font-size:28px}}
+
+.auth{max-width:420px;margin:6vh auto 0;display:flex;flex-direction:column;gap:12px}
+.auth h2{font-size:34px;line-height:1.05;margin:0}
+.auth p{margin:0;color:var(--mute)}
+.auth label{font-weight:500;font-size:14px}
+.auth .msg{color:var(--ok)}
+.auth .bad{color:var(--bad)}
+
+.study{max-width:720px;margin:auto}
+.prog{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin-bottom:8px}
+.card{perspective:1400px;height:min(62vh,460px);min-height:300px;margin:10px 0 16px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:pan-y}
+.card .in{position:relative;width:100%;height:100%;transition:transform .45s cubic-bezier(.2,.7,.2,1);transform-style:preserve-3d}
+.card.on .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:20px;border:1px solid var(--line);background:var(--panel);box-shadow:0 6px 0 var(--line);padding:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:auto;text-align:center}
+.face.b{transform:rotateY(180deg);background:var(--soft)}
+.face .tag{position:absolute;top:12px;left:16px;font-size:13px;font-weight:600;color:var(--brand)}
+.face.b .tag{color:var(--acc)}
+.face img{max-width:100%;max-height:60%;object-fit:contain;border-radius:10px}
+.face .rich{font-size:clamp(18px,3.4vw,26px);line-height:1.35;max-width:100%}
+.face .rich.long{font-size:18px;text-align:left}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.ctrls .grow{flex:1 1 140px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.opts button{font-size:14px;min-height:40px}
+.opts button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.know{background:var(--ok);border-color:var(--ok);color:#fff}
+.learn{background:var(--bad);border-color:var(--bad);color:#fff}
+.hint{color:var(--mute);text-align:center;font-size:13px;margin-top:10px}
+.done{text-align:center;padding:30px 10px}
+.done h2{font-size:34px;margin:0 0 6px;line-height:1.1}
+.big{display:flex;gap:14px;justify-content:center;margin:22px 0}
+.big div{padding:16px 22px;border-radius:14px;background:var(--soft);min-width:130px}
+.big b{display:block;font-size:40px;line-height:1}
+
+.ov{position:fixed;inset:0;background:rgba(5,15,18,.55);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:10}
+.box{background:var(--panel);color:var(--ink);border-radius:18px;padding:20px;width:100%;max-width:760px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.box h2{margin:0 0 14px;font-size:22px}
+.box.small{max-width:440px}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:640px){.sides{grid-template-columns:minmax(0,1fr)}}
+.side label.h{font-weight:600;display:block;margin-bottom:6px}
+textarea,input[type=text],input[type=email],input[type=password]{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:16px;min-height:44px}
+textarea{min-height:110px;resize:vertical}
+.pv{min-height:28px;margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--soft);font-size:15px}
+.pv:empty{display:none}
+.pic{margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pic img{max-width:140px;max-height:100px;border-radius:8px;object-fit:contain;background:var(--soft)}
+.pic .up{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px dashed var(--line);cursor:pointer;font-weight:500;position:relative}
+.pic .up:focus-within{outline:3px solid var(--acc)}
+.pic input{position:absolute;opacity:0;width:1px;height:1px}
+.tip{color:var(--mute);font-size:13px;margin:12px 0 0}
+.foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:18px}
+.err{color:var(--bad);font-size:14px;margin-top:8px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;z-index:20;max-width:90vw}
+#toast:empty{display:none}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <button id="back" class="ghost" hidden aria-label="Back">← Back</button>
+  <h1 id="title">Flashcards</h1>
+  <span id="headAct"></span>
+</div></header>
+<main id="app"><p class="note">Loading…</p></main>
+<div id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" defer></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const app = $('app');
+const BUCKET = 'card-images';
+const S = { user: null, decks: [], cards: [], loaded: false, loading: false, err: '', view: 'home', deckId: null, study: null, urls: {}, authMode: 'signin', recovering: false };
+let sb = null;
+
+/* ---------- helpers ---------- */
+function h(t, a, ...kids) {
+  const e = document.createElement(t);
+  for (const [n, v] of Object.entries(a || {})) {
+    if (n.startsWith('on')) e.addEventListener(n.slice(2), v);
+    else if (n === 'class') e.className = v;
+    else if (v === true) e.setAttribute(n, '');
+    else if (v != null && v !== false) e.setAttribute(n, v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; e.append(c.nodeType ? c : String(c)); }
+  return e;
+}
+const DELIMS = [{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false},{left:'$',right:'$',display:false}];
+function math(el) { if (window.renderMathInElement) { try { renderMathInElement(el, { delimiters: DELIMS, throwOnError: false }); } catch (e) {} } }
+function rich(text, cls) { const d = h('div', { class: 'rich ' + (cls || '') }); d.textContent = text || ''; math(d); return d; }
+const imgUrl = p => (S.urls[p] && S.urls[p].url) || '';
+function img(p, attrs) { const e = h('img', Object.assign({ alt: '' }, attrs)); const u = imgUrl(p); if (u) e.src = u; else { e.dataset.path = p; ensureUrls([p]).then(() => { const v = imgUrl(p); if (v) e.src = v; }); } return e; }
+function toast(msg) { const t = $('toast'); t.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => t.textContent = '', 3500); }
+function errMsg(e) {
+  const m = (e && (e.message || e.error_description)) || '';
+  if (/quota|exceed|limit/i.test(m)) return 'Storage is full. Delete some cards or pictures to save more.';
+  if (/fetch|network/i.test(m)) return 'Couldn’t reach the server. Check your connection and try again.';
+  return m ? 'Couldn’t save: ' + m : 'Couldn’t save just now. Try again.';
+}
+const must = r => { if (r.error) throw r.error; return r.data; };
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const deck = () => S.decks.find(d => d.id === S.deckId);
+const cardsOf = id => S.cards.filter(c => c.deck_id === id).sort((a, b) => a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
+const cardById = id => S.cards.find(c => c.id === id);
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const nowIso = () => new Date().toISOString();
+
+/* ---------- overlays ---------- */
+function overlay(box, onClose) {
+  const ov = h('div', { class: 'ov' }, box);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) onClose(); });
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') onClose(); });
+  document.body.append(ov);
+  return ov;
+}
+function askText(title, value, okLabel) {
+  return new Promise(res => {
+    const inp = h('input', { type: 'text', maxlength: '120', 'aria-label': title });
+    inp.value = value || '';
+    const done = v => { ov.remove(); res(v); };
+    const form = h('form', { class: 'box small', onsubmit: e => { e.preventDefault(); const v = inp.value.trim(); if (v) done(v); } },
+      h('h2', {}, title), inp,
+      h('div', { class: 'foot' }, h('button', { type: 'button', onclick: () => done(null) }, 'Cancel'), h('button', { class: 'pri', type: 'submit' }, okLabel || 'Save')));
+    const ov = overlay(form, () => done(null));
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  });
+}
+function askYes(title, body, okLabel) {
+  return new Promise(res => {
+    const done = v => { ov.remove(); res(v); };
+    const ok = h('button', { class: 'acc', onclick: () => done(true) }, okLabel);
+    const box = h('div', { class: 'box small' }, h('h2', {}, title), h('p', {}, body),
+      h('div', { class: 'foot' }, h('button', { onclick: () => done(false) }, 'Cancel'), ok));
+    const ov = overlay(box, () => done(false));
+    setTimeout(() => ok.focus(), 30);
+  });
+}
+
+/* ---------- images ---------- */
+async function ensureUrls(paths) {
+  const now = Date.now();
+  const need = [...new Set(paths.filter(p => p && !(S.urls[p] && S.urls[p].exp > now + 600000)))];
+  if (!need.length) return;
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(need, 60 * 60 * 24);
+  if (error || !data) return;
+  for (const r of data) if (r.signedUrl) S.urls[r.path || need[data.indexOf(r)]] = { url: r.signedUrl, exp: now + 86400000 };
+}
+async function shrink(file) {
+  if (/gif/.test(file.type)) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const w = im.naturalWidth, hh = im.naturalHeight, s = Math.min(1, 1600 / Math.max(w, hh));
+    if (s === 1 && file.size < 900000 && /jpeg|png|webp/.test(file.type)) return file;
+    const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(hh * s);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', 0.85));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function uploadImage(file) {
+  const blob = await shrink(file);
+  const type = blob.type || 'image/jpeg';
+  const ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[type] || 'jpg';
+  const path = S.user.id + '/' + crypto.randomUUID() + '.' + ext;
+  must(await sb.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: false }));
+  await ensureUrls([path]);
+  return path;
+}
+function dropImages(paths) { paths = paths.filter(Boolean); if (paths.length) sb.storage.from(BUCKET).remove(paths).catch(() => {}); }
+
+/* ---------- data ---------- */
+async function fetchAll(table) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const rows = must(await sb.from(table).select('*').range(i, i + 999));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+async function load() {
+  if (!S.user || S.loading) return;
+  S.loading = true;
+  try {
+    const [d, c] = await Promise.all([fetchAll('decks'), fetchAll('cards')]);
+    await ensureUrls(c.flatMap(x => [x.front_img, x.back_img])).catch(() => {});
+    S.decks = d; S.cards = c; S.loaded = true; S.err = '';
+    if (S.view !== 'study') render();
+  } catch (e) {
+    if (!S.loaded) S.err = 'Couldn’t load your flashcards. ' + (e.message || '') + ' Check config.js and that you ran setup.sql.';
+    render();
+  } finally { S.loading = false; }
+}
+async function touchDeck(id) {
+  const t = nowIso(); const d = S.decks.find(x => x.id === id); if (d) d.updated_at = t;
+  sb.from('decks').update({ updated_at: t }).eq('id', id).then(() => {});
+}
+async function newDeck() {
+  const name = await askText('New deck', '', 'Create');
+  if (!name) return;
+  try {
+    const row = must(await sb.from('decks').insert({ name }).select().single());
+    S.decks.push(row); S.view = 'deck'; S.deckId = row.id; render(); scrollTo(0, 0);
+  } catch (e) { toast(errMsg(e)); }
+}
+async function renameDeck(d) {
+  const name = await askText('Rename deck', d.name, 'Save');
+  if (!name || name === d.name) return;
+  try { must(await sb.from('decks').update({ name, updated_at: nowIso() }).eq('id', d.id)); d.name = name; render(); } catch (e) { toast(errMsg(e)); }
+}
+async function deleteDeck(d) {
+  const cs = cardsOf(d.id);
+  if (!await askYes('Delete “' + d.name + '”?', 'This deletes the deck and its ' + plural(cs.length, 'card') + ', including pictures. It can’t be undone.', 'Delete deck')) return;
+  try {
+    must(await sb.from('decks').delete().eq('id', d.id));
+    dropImages(cs.flatMap(c => [c.front_img, c.back_img]));
+    S.decks = S.decks.filter(x => x.id !== d.id); S.cards = S.cards.filter(c => c.deck_id !== d.id);
+    S.view = 'home'; S.deckId = null; render();
+  } catch (e) { toast(errMsg(e)); }
+}
+async function deleteCard(c) {
+  if (!await askYes('Delete this card?', 'It can’t be undone.', 'Delete card')) return;
+  try {
+    must(await sb.from('cards').delete().eq('id', c.id));
+    dropImages([c.front_img, c.back_img]);
+    S.cards = S.cards.filter(x => x.id !== c.id); render();
+  } catch (e) { toast(errMsg(e)); }
+}
+async function resetProgress(d) {
+  const ks = cardsOf(d.id).filter(c => c.known);
+  if (!ks.length) return;
+  if (!await askYes('Reset progress?', 'All ' + plural(ks.length, 'card') + ' marked “know it” go back to still learning.', 'Reset')) return;
+  try { must(await sb.from('cards').update({ known: false }).eq('deck_id', d.id)); ks.forEach(c => c.known = false); render(); } catch (e) { toast(errMsg(e)); }
+}
+async function setKnown(id, k) {
+  const c = cardById(id); if (!c || !!c.known === k) return;
+  c.known = k;
+  const r = await sb.from('cards').update({ known: k }).eq('id', id);
+  if (r.error) { c.known = !k; toast(errMsg(r.error)); }
+}
+
+/* ---------- card editor ---------- */
+function openEditor(deckId, card) {
+  const st = {
+    front: { text: card ? card.front || '' : '', img: card ? card.front_img || null : null },
+    back: { text: card ? card.back || '' : '', img: card ? card.back_img || null : null },
+    busy: 0, uploaded: []
+  };
+  const errEl = h('div', { class: 'err', role: 'alert' });
+  const sideUI = (key, label, ph) => {
+    const ta = h('textarea', { id: 'ed-' + key, placeholder: ph, 'aria-label': label });
+    ta.value = st[key].text;
+    const pv = h('div', { class: 'pv rich', 'aria-label': 'Preview' });
+    const pic = h('div', { class: 'pic' });
+    let tm;
+    const preview = () => { pv.textContent = /\$|\\\(|\\\[/.test(ta.value) ? ta.value : ''; math(pv); };
+    ta.addEventListener('input', () => { st[key].text = ta.value; clearTimeout(tm); tm = setTimeout(preview, 250); });
+    ta.addEventListener('paste', e => {
+      const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(f => f.type.startsWith('image/'));
+      if (f) { e.preventDefault(); addPic(f); }
+    });
+    const addPic = async f => {
+      if (!f.type.startsWith('image/')) { errEl.textContent = 'That file isn’t a picture.'; return; }
+      st.busy++; drawPic('Uploading…'); saveBtns(); errEl.textContent = '';
+      try { const p = await uploadImage(f); st.uploaded.push(p); st[key].img = p; }
+      catch (e) { errEl.textContent = 'Couldn’t add that picture' + (e && e.message ? ': ' + e.message : '. Try a JPG or PNG.'); }
+      st.busy--; drawPic(); saveBtns();
+    };
+    const drawPic = msg => {
+      if (msg) { pic.replaceChildren(h('span', { class: 'tip' }, msg)); return; }
+      if (st[key].img) {
+        pic.replaceChildren(img(st[key].img, { alt: label + ' picture' }),
+          h('button', { type: 'button', onclick: () => { st[key].img = null; drawPic(); } }, 'Remove picture'));
+      } else {
+        const inp = h('input', { type: 'file', accept: 'image/*', onchange: e => { const f = e.target.files[0]; if (f) addPic(f); } });
+        pic.replaceChildren(h('label', { class: 'up' }, '+ Add picture', inp));
+      }
+    };
+    drawPic(); preview();
+    return h('div', { class: 'side' }, h('label', { class: 'h', for: 'ed-' + key }, label), ta, pv, pic);
+  };
+  const saveBtn = h('button', { class: 'pri', type: 'button', onclick: () => save(false) }, card ? 'Save' : 'Add card');
+  const moreBtn = card ? null : h('button', { type: 'button', onclick: () => save(true) }, 'Add & make another');
+  const saveBtns = () => { saveBtn.disabled = st.busy > 0; if (moreBtn) moreBtn.disabled = st.busy > 0; };
+  const keys = e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); save(!card); } };
+  const close = saved => {
+    if (!saved) dropImages(st.uploaded);
+    ov.remove(); document.removeEventListener('keydown', keys);
+  };
+  document.addEventListener('keydown', keys);
+  async function save(another) {
+    if (st.busy) return;
+    const f = st.front, b = st.back;
+    if (!f.text.trim() && !f.img) { errEl.textContent = 'Add a definition or a picture to the definition side.'; return; }
+    if (!b.text.trim() && !b.img) { errEl.textContent = 'Add an answer or a picture to the answer side.'; return; }
+    saveBtn.disabled = true; if (moreBtn) moreBtn.disabled = true;
+    const body = { front: f.text.trim(), back: b.text.trim(), front_img: f.img || null, back_img: b.img || null };
+    try {
+      if (card) {
+        must(await sb.from('cards').update(body).eq('id', card.id));
+        const old = [card.front_img, card.back_img].filter(p => p && p !== body.front_img && p !== body.back_img);
+        Object.assign(card, body);
+        dropImages(old);
+      } else {
+        const row = must(await sb.from('cards').insert({ ...body, deck_id: deckId }).select().single());
+        S.cards.push(row);
+      }
+      dropImages(st.uploaded.filter(p => p !== body.front_img && p !== body.back_img));
+      touchDeck(deckId);
+      close(true); render();
+      if (another) { openEditor(deckId); toast('Card added'); }
+    } catch (e) { errEl.textContent = errMsg(e); saveBtns(); }
+  }
+  const box = h('div', { class: 'box', role: 'dialog', 'aria-label': card ? 'Edit card' : 'New card' },
+    h('h2', {}, card ? 'Edit card' : 'New card'),
+    h('div', { class: 'sides' },
+      sideUI('front', 'Definition', 'e.g. The rate of change of velocity'),
+      sideUI('back', 'Answer', 'e.g. Acceleration, $a = \\frac{dv}{dt}$')),
+    h('p', { class: 'tip' }, 'Maths: wrap LaTeX in $…$ for inline or $$…$$ for display, e.g. $F = ma$. You can also paste a picture straight into a box.'),
+    errEl,
+    h('div', { class: 'foot' }, h('button', { type: 'button', onclick: () => close(false) }, 'Cancel'), moreBtn, saveBtn));
+  const ov = overlay(box, () => close(false));
+  setTimeout(() => { const t = $('ed-front'); if (t) t.focus(); }, 30);
+}
+
+/* ---------- auth view ---------- */
+function viewAuth() {
+  const mode = S.recovering ? 'reset' : S.authMode;
+  const msg = h('p', { class: 'msg', role: 'status' });
+  const email = h('input', { type: 'email', id: 'au-email', autocomplete: 'email', required: true });
+  const pass = h('input', { type: 'password', id: 'au-pass', autocomplete: mode === 'signin' ? 'current-password' : 'new-password', minlength: '6', required: true });
+  const say = (t, bad) => { msg.textContent = t; msg.className = bad ? 'bad' : 'msg'; };
+  const btn = h('button', { class: 'pri', type: 'submit' }, { signin: 'Sign in', signup: 'Create account', forgot: 'Send reset link', reset: 'Set new password' }[mode]);
+  const submit = async e => {
+    e.preventDefault(); btn.disabled = true; say('');
+    try {
+      if (mode === 'signin') must(await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value }));
+      else if (mode === 'signup') {
+        const d = must(await sb.auth.signUp({ email: email.value.trim(), password: pass.value, options: { emailRedirectTo: location.origin + location.pathname } }));
+        if (!d.session) say('Check your email and tap the link to confirm your account, then sign in here.');
+      } else if (mode === 'forgot') {
+        must(await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.origin + location.pathname }));
+        say('If that email has an account, a reset link is on its way.');
+      } else {
+        must(await sb.auth.updateUser({ password: pass.value }));
+        S.recovering = false; toast('Password updated'); render();
+      }
+    } catch (er) { say(er.message || 'Something went wrong. Try again.', true); }
+    btn.disabled = false;
+  };
+  const sw = (m, t) => h('button', { class: 'link', type: 'button', onclick: () => { S.authMode = m; render(); } }, t);
+  return [h('form', { class: 'auth', onsubmit: submit },
+    h('h2', {}, { signin: 'Sign in', signup: 'Create your account', forgot: 'Reset password', reset: 'Choose a new password' }[mode]),
+    h('p', {}, mode === 'reset' ? 'Type a new password for your account.' : 'Your decks are saved to your account, so they’re the same on your phone and computer.'),
+    mode !== 'reset' ? [h('label', { for: 'au-email' }, 'Email'), email] : null,
+    mode !== 'forgot' ? [h('label', { for: 'au-pass' }, mode === 'signin' ? 'Password' : 'Password (6+ characters)'), pass] : null,
+    btn, msg,
+    mode === 'signin' ? h('div', { class: 'row' }, sw('signup', 'New here? Create an account'), sw('forgot', 'Forgot password?')) : null,
+    mode === 'signup' || mode === 'forgot' ? h('div', { class: 'row' }, sw('signin', '← Back to sign in')) : null)];
+}
+
+/* ---------- views ---------- */
+function setHeader() {
+  const d = deck();
+  const inApp = S.user && !S.recovering;
+  $('back').hidden = !inApp || S.view === 'home';
+  $('title').textContent = !inApp || S.view === 'home' ? 'Flashcards' : (d ? d.name : 'Flashcards');
+  const act = $('headAct');
+  act.replaceChildren();
+  if (inApp && S.view === 'home') act.append(
+    h('button', { class: 'acc', onclick: newDeck }, '+ New deck'),
+    h('button', { onclick: async () => { await sb.auth.signOut(); } }, 'Sign out'));
+}
+$('back').addEventListener('click', () => {
+  if (S.view === 'study') { S.view = 'deck'; S.study = null; } else { S.view = 'home'; S.deckId = null; }
+  render(); scrollTo(0, 0);
+});
+
+function viewHome() {
+  if (!S.loaded) return [h('p', { class: 'note' }, 'Loading your decks…')];
+  const decks = S.decks.slice().sort((a, b) => a.updated_at < b.updated_at ? 1 : -1);
+  const g = h('div', { class: 'grid' });
+  for (const d of decks) {
+    const cs = cardsOf(d.id), k = cs.filter(c => c.known).length;
+    const pct = cs.length ? Math.round(100 * k / cs.length) : 0;
+    const name = h('h3'); name.textContent = d.name;
+    g.append(h('button', { class: 'tile', onclick: () => { S.view = 'deck'; S.deckId = d.id; render(); scrollTo(0, 0); } },
+      name, h('span', { class: 'meta' }, plural(cs.length, 'card') + (cs.length ? ' · ' + k + ' known' : '')),
+      h('div', { class: 'bar' }, h('i', { style: 'width:' + pct + '%' }))));
+  }
+  g.append(h('button', { class: 'tile new', onclick: newDeck }, decks.length ? '+ New deck' : '+ Make your first deck'));
+  return [g];
+}
+
+function viewDeck() {
+  const d = deck();
+  if (!d) { S.view = 'home'; S.deckId = null; return viewHome(); }
+  const cs = cardsOf(d.id), k = cs.filter(c => c.known).length, left = cs.length - k;
+  const name = h('h2'); name.textContent = d.name;
+  const head = h('div', { class: 'deckhead' },
+    h('div', {}, name, h('p', {}, plural(cs.length, 'card') + (cs.length ? ' · ' + k + ' known · ' + left + ' still learning' : ''))),
+    h('div', { class: 'row' },
+      h('button', { onclick: () => renameDeck(d) }, 'Rename'),
+      h('button', { onclick: () => resetProgress(d), disabled: !k }, 'Reset progress'),
+      h('button', { onclick: () => deleteDeck(d) }, 'Delete deck')));
+  const study = h('div', { class: 'row' },
+    h('button', { class: 'pri', disabled: !cs.length, onclick: () => startFlip(d) }, 'Flip cards'),
+    h('button', { class: 'acc', disabled: !cs.length, onclick: () => startLearn(d, false) }, left && k ? 'Learn (' + left + ' left)' : 'Know / still learning'),
+    h('button', { onclick: () => openEditor(d.id) }, '+ Add card'));
+  const list = h('div', { class: 'list' });
+  if (!cs.length) list.append(h('p', { class: 'note' }, 'No cards yet. Add your first card: a definition on one side, the answer on the other.'));
+  cs.forEach(c => {
+    const side = (lab, text, p) => h('div', { class: 'side' },
+      p ? img(p, { loading: 'lazy' }) : null,
+      h('div', {}, h('span', { class: 'lab' }, lab), rich(text || (p ? '(picture)' : ''))));
+    list.append(h('div', { class: 'crow' },
+      side('Definition', c.front, c.front_img),
+      side('Answer', c.back, c.back_img),
+      h('div', { class: 'acts' },
+        h('span', { title: c.known ? 'Known' : 'Still learning', style: 'align-self:center' }, h('span', { class: 'dot' + (c.known ? ' k' : '') })),
+        h('button', { onclick: () => openEditor(d.id, c), 'aria-label': 'Edit card' }, 'Edit'),
+        h('button', { onclick: () => deleteCard(c), 'aria-label': 'Delete card' }, 'Delete'))));
+  });
+  return [head, study, list];
+}
+
+/* ---------- study ---------- */
+function startFlip(d) {
+  const ids = cardsOf(d.id).map(c => c.id);
+  S.study = { mode: 'flip', base: ids, order: ids.slice(), i: 0, flipped: false, shuffle: false, answerFirst: (S.study && S.study.answerFirst) || false };
+  S.view = 'study'; render(); scrollTo(0, 0);
+}
+function startLearn(d, all, ids) {
+  const cs = cardsOf(d.id);
+  const pick = ids || (all ? cs.map(c => c.id) : cs.filter(c => !c.known).map(c => c.id));
+  const af = (S.study && S.study.answerFirst) || false;
+  S.study = { mode: 'learn', order: shuffle(pick), i: 0, flipped: false, knew: 0, missed: [], answerFirst: af, done: !pick.length };
+  S.view = 'study'; render(); scrollTo(0, 0);
+}
+function faceEl(cls, tag, text, p) {
+  const long = (text || '').length > 140;
+  return h('div', { class: 'face ' + cls }, h('span', { class: 'tag' }, tag),
+    p ? img(p) : null,
+    text ? rich(text, long ? 'long' : '') : null);
+}
+function cardEl(c) {
+  const st = S.study;
+  const A = st.answerFirst ? ['Answer', c.back, c.back_img] : ['Definition', c.front, c.front_img];
+  const B = st.answerFirst ? ['Definition', c.front, c.front_img] : ['Answer', c.back, c.back_img];
+  const el = h('div', { class: 'card' + (st.flipped ? ' on' : ''), tabindex: '0', role: 'button', 'aria-label': 'Flashcard, tap to flip' },
+    h('div', { class: 'in' }, faceEl('f', ...A), faceEl('b', ...B)));
+  el.addEventListener('click', () => flip(el));
+  let x0 = null;
+  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 60) { e.preventDefault(); swipe(dx > 0 ? 1 : -1); }
+  });
+  return el;
+}
+function flip(el) { S.study.flipped = !S.study.flipped; const c = el || app.querySelector('.card'); if (c) c.classList.toggle('on', S.study.flipped); }
+function swipe(dir) { const st = S.study; if (st.mode === 'flip') move(-dir); else if (!st.done) mark(dir > 0); }
+function move(step) { const st = S.study, n = st.order.length; st.i = Math.max(0, Math.min(n - 1, st.i + step)); st.flipped = false; render(); }
+function mark(k) {
+  const st = S.study; if (st.done) return;
+  const id = st.order[st.i];
+  setKnown(id, k);
+  if (k) st.knew++; else st.missed.push(id);
+  st.i++; st.flipped = false;
+  if (st.i >= st.order.length) st.done = true;
+  render();
+}
+function toggle(label, on, fn) { return h('button', { 'aria-pressed': on ? 'true' : 'false', onclick: fn }, label); }
+
+function viewStudy() {
+  const d = deck(), st = S.study;
+  if (!d || !st) { S.view = 'deck'; return viewDeck(); }
+  st.order = st.order.filter(cardById);
+  if (st.base) st.base = st.base.filter(cardById);
+  if (!st.order.length && !st.done) return [h('p', { class: 'note' }, 'This deck has no cards to study.')];
+  const opts = h('div', { class: 'opts' },
+    toggle('Answer side first', st.answerFirst, () => { st.answerFirst = !st.answerFirst; st.flipped = false; render(); }),
+    st.mode === 'flip' ? toggle('Shuffle', st.shuffle, () => {
+      st.shuffle = !st.shuffle; const cur = st.order[st.i];
+      st.order = st.shuffle ? shuffle(st.base) : st.base.slice();
+      st.i = st.shuffle ? 0 : Math.max(0, st.order.indexOf(cur)); st.flipped = false; render();
+    }) : null);
+
+  if (st.mode === 'flip') {
+    const n = st.order.length; st.i = Math.min(st.i, n - 1);
+    const c = cardById(st.order[st.i]);
+    return [h('div', { class: 'study' },
+      h('div', { class: 'prog' }, h('span', {}, 'Flip cards'), h('span', {}, (st.i + 1) + ' / ' + n)),
+      h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(100 * (st.i + 1) / n) + '%;background:var(--brand)' })),
+      cardEl(c),
+      h('div', { class: 'ctrls' },
+        h('button', { class: 'grow', disabled: st.i === 0, onclick: () => move(-1) }, '← Previous'),
+        h('button', { class: 'pri grow', onclick: () => flip() }, 'Flip'),
+        h('button', { class: 'grow', disabled: st.i >= n - 1, onclick: () => move(1) }, 'Next →')),
+      opts,
+      h('p', { class: 'hint' }, 'Tap the card or press Space to flip · arrow keys or swipe to move'))];
+  }
+
+  if (st.done) {
+    const left = cardsOf(d.id).filter(c => !c.known).length;
+    const total = st.knew + st.missed.length;
+    return [h('div', { class: 'study' }, h('div', { class: 'done' },
+      h('h2', {}, total ? (st.missed.length ? 'Round done' : 'You knew them all!') : 'Every card is marked known'),
+      total ? h('div', { class: 'big' },
+        h('div', {}, h('b', { style: 'color:var(--ok)' }, st.knew), 'know it'),
+        h('div', {}, h('b', { style: 'color:var(--bad)' }, st.missed.length), 'still learning')) : h('p', {}, 'Reset progress or study them all again.'),
+      h('div', { class: 'ctrls' },
+        st.missed.length ? h('button', { class: 'acc', onclick: () => startLearn(d, false, st.missed.slice()) }, 'Study the ' + plural(st.missed.length, 'card') + ' I missed') : null,
+        !st.missed.length && left ? h('button', { class: 'acc', onclick: () => startLearn(d, false) }, 'Study ' + left + ' still learning') : null,
+        h('button', { class: 'pri', onclick: () => startLearn(d, true) }, 'Study all cards again'),
+        h('button', { onclick: () => { S.view = 'deck'; S.study = null; render(); } }, 'Back to deck'))))];
+  }
+  const n = st.order.length, c = cardById(st.order[st.i]);
+  return [h('div', { class: 'study' },
+    h('div', { class: 'prog' }, h('span', {}, '✓ ' + st.knew + ' · ✗ ' + st.missed.length), h('span', {}, (st.i + 1) + ' / ' + n)),
+    h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(100 * st.i / n) + '%' })),
+    cardEl(c),
+    h('div', { class: 'ctrls' },
+      h('button', { class: 'learn grow', onclick: () => mark(false) }, '✗ Still learning'),
+      h('button', { class: 'grow', onclick: () => flip() }, 'Flip'),
+      h('button', { class: 'know grow', onclick: () => mark(true) }, '✓ Know it')),
+    opts,
+    h('p', { class: 'hint' }, 'Space flips · ← still learning · → know it · or swipe the card'))];
+}
+
+function render() {
+  setHeader();
+  let v;
+  if (S.err) v = [h('p', { class: 'note' }, S.err)];
+  else if (!S.user || S.recovering) v = S.user === undefined ? [h('p', { class: 'note' }, 'Loading…')] : viewAuth();
+  else if (S.view === 'deck') v = viewDeck();
+  else if (S.view === 'study') v = viewStudy();
+  else v = viewHome();
+  app.replaceChildren(...v);
+}
+
+document.addEventListener('keydown', e => {
+  if (S.view !== 'study' || document.querySelector('.ov') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  const st = S.study; if (!st || st.done) return;
+  if (e.key === ' ' || e.key === 'Enter') { if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return; e.preventDefault(); flip(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); st.mode === 'flip' ? move(-1) : mark(false); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); st.mode === 'flip' ? move(1) : mark(true); }
+});
+// pick up changes made on your other device when you come back to this tab
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.user && !document.querySelector('.ov')) load();
+});
+window.addEventListener('load', () => { if (S.user) render(); });
+
+/* ---------- boot ---------- */
+(function boot() {
+  const cfg = window.FLASHCARDS_CONFIG || {};
+  if (!window.supabase || !cfg.SUPABASE_URL || /YOUR-PROJECT/.test(cfg.SUPABASE_URL) || /PASTE/.test(cfg.SUPABASE_ANON_KEY || 'PASTE')) {
+    S.err = 'Setup isn’t finished: put your Supabase URL and key into config.js (see the setup steps).';
+    render(); return;
+  }
+  sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  S.user = undefined; render();
+  sb.auth.onAuthStateChange((event, session) => {
+    const prev = S.user && S.user.id;
+    S.user = session ? session.user : null;
+    if (event === 'PASSWORD_RECOVERY') S.recovering = true;
+    if (!S.user) { S.decks = []; S.cards = []; S.loaded = false; S.view = 'home'; S.deckId = null; S.study = null; S.urls = {}; }
+    render();
+    if (S.user && S.user.id !== prev) setTimeout(load, 0);
+  });
+})();
+}
+</script>
+</body>
+</html>
